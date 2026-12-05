@@ -1,0 +1,13 @@
+import { http } from '@/shared/api/http';
+import type { PageParams, PageResponse } from '@/shared/types/pagination';
+import type { ActivityLogDTO } from '../types/audit.types';
+
+export const auditApi = {
+  getAll: (params?: PageParams) =>
+    http.get<PageResponse<ActivityLogDTO>>('/api/audit', { params }).then((r) => r.data),
+
+  getByIncident: (incidentId: number, params?: PageParams) =>
+    http
+      .get<PageResponse<ActivityLogDTO>>(`/api/audit/incidents/${incidentId}`, { params })
+      .then((r) => r.data),
+};
