@@ -3,6 +3,7 @@ import { useAuth } from '@/features/auth/context/AuthContext';
 import { AppLayout } from './layout/AppLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SignupPage } from '@/features/auth/pages/SignupPage';
+import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { IncidentsPage } from '@/features/incidents/pages/IncidentsPage';
 import { IncidentDetailPage } from '@/features/incidents/pages/IncidentDetailPage';
 import { TeamsPage } from '@/features/teams/pages/TeamsPage';
@@ -39,7 +40,8 @@ export function AppRouter() {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={<Navigate to="/incidents" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/incidents" element={<IncidentsPage />} />
         <Route path="/incidents/:id" element={<IncidentDetailPage />} />
         <Route path="/teams" element={<TeamsPage />} />

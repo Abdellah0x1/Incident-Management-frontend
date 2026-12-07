@@ -4,6 +4,7 @@ import {
   Bell,
   Clock,
   FileText,
+  LayoutDashboard,
   Server,
   Shield,
   Users,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import type { Role } from '@/features/auth/types/auth.types';
+import { cn } from '@/shared/utils/cn';
 
 interface NavItem {
   to: string;
@@ -20,6 +22,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
   { to: '/teams', label: 'Teams', icon: Users },
   { to: '/services', label: 'Services', icon: Server },
@@ -34,9 +37,9 @@ export function Sidebar() {
   const { user } = useAuth();
 
   return (
-    <aside className="flex w-60 flex-col border-r border-slate-200 bg-white">
-      <div className="border-b border-slate-200 px-5 py-4">
-        <span className="text-base font-bold text-slate-900">Incident Platform</span>
+    <aside className="flex w-60 flex-col border-r bg-card">
+      <div className="border-b px-5 py-4">
+        <span className="text-base font-bold text-foreground">Incident Platform</span>
       </div>
       <nav className="flex-1 space-y-1 p-3">
         {NAV_ITEMS.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map(
@@ -45,11 +48,12 @@ export function Sidebar() {
               key={to}
               to={to}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                cn(
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-indigo-50 text-indigo-700'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                )
               }
             >
               <Icon className="h-4 w-4" />
