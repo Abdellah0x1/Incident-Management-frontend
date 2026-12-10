@@ -33,20 +33,21 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/profile', label: 'Profile', icon: Shield },
 ];
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
 
   return (
-    <aside className="flex w-60 flex-col border-r bg-card">
+    <aside className="flex h-full w-60 flex-col border-r bg-card">
       <div className="border-b px-5 py-4">
         <span className="text-base font-bold text-foreground">Incident Platform</span>
       </div>
-      <nav className="flex-1 space-y-1 p-3">
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
         {NAV_ITEMS.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map(
           ({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',

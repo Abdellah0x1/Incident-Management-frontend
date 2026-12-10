@@ -18,7 +18,7 @@ import type { DashboardStatsResponse } from '../types/dashboard.types';
 const STATUS_COLORS: Record<IncidentStatus, string> = {
   OPEN: '#e11d48',
   ACKNOWLEDGED: '#2563eb',
-  INVESTIGATING: '#4f46e5',
+  INVESTIGATING: '#0284c7',
   RESOLVED: '#10b981',
   CLOSED: '#64748b',
 };
@@ -54,7 +54,29 @@ export function IncidentCharts({ stats }: { stats: DashboardStatsResponse }) {
   }));
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle className="text-base">Incidents by Severity</CardTitle>
+          <CardDescription>Breakdown by impact level</CardDescription>
+        </CardHeader>
+        <CardContent className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={severityData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+              <Tooltip />
+              <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                {severityData.map((entry) => (
+                  <Cell key={entry.name} fill={entry.color} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Incidents by Status</CardTitle>
@@ -75,7 +97,7 @@ export function IncidentCharts({ stats }: { stats: DashboardStatsResponse }) {
                   cx="50%"
                   cy="50%"
                   innerRadius={55}
-                  outerRadius={90}
+                  outerRadius={85}
                   paddingAngle={2}
                 >
                   {statusData.map((entry) => (
@@ -87,28 +109,6 @@ export function IncidentCharts({ stats }: { stats: DashboardStatsResponse }) {
               </PieChart>
             </ResponsiveContainer>
           )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Incidents by Severity</CardTitle>
-          <CardDescription>Breakdown by impact level</CardDescription>
-        </CardHeader>
-        <CardContent className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={severityData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                {severityData.map((entry) => (
-                  <Cell key={entry.name} fill={entry.color} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
         </CardContent>
       </Card>
     </div>

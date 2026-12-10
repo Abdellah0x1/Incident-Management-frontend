@@ -22,7 +22,7 @@ export function KpiCards({ stats }: { stats: DashboardStatsResponse }) {
           <Activity className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{stats.totalIncidents}</div>
+          <div className="font-mono text-2xl font-bold tabular-nums">{stats.totalIncidents}</div>
           <p className="mt-1 text-xs text-muted-foreground">
             {stats.closedOrResolvedIncidents} resolved or closed
           </p>
@@ -37,7 +37,7 @@ export function KpiCards({ stats }: { stats: DashboardStatsResponse }) {
           <AlertTriangle className="h-4 w-4 text-amber-500" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{stats.activeIncidents}</div>
+          <div className="font-mono text-2xl font-bold tabular-nums">{stats.activeIncidents}</div>
           <p className="mt-1 text-xs text-muted-foreground">
             Open, acknowledged, or investigating
           </p>
@@ -51,13 +51,13 @@ export function KpiCards({ stats }: { stats: DashboardStatsResponse }) {
         </CardHeader>
         <CardContent>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-destructive">
+            <span className="font-mono text-2xl font-bold tabular-nums text-destructive">
               {stats.slaBreachedCount}
             </span>
             <span className="text-xs text-muted-foreground">breached</span>
           </div>
           <div className="mt-1">
-            <Badge variant="secondary" className="bg-amber-100 text-amber-800">
+            <Badge variant="secondary" className="bg-amber-100 font-mono text-amber-800">
               {stats.slaWarningCount} warning
             </Badge>
           </div>
@@ -72,7 +72,9 @@ export function KpiCards({ stats }: { stats: DashboardStatsResponse }) {
           <Clock className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatMttr(stats.averageResolutionMinutes)}</div>
+          <div className="font-mono text-2xl font-bold tabular-nums">
+            {formatMttr(stats.averageResolutionMinutes)}
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">
             Average across resolved incidents
           </p>

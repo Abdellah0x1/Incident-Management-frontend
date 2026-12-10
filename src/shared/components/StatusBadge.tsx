@@ -3,7 +3,7 @@ import type { IncidentStatus } from '@/features/incidents/types/incident.types';
 const STATUS_CLASSES: Record<IncidentStatus, string> = {
   OPEN: 'bg-rose-100 text-rose-800',
   ACKNOWLEDGED: 'bg-blue-100 text-blue-800',
-  INVESTIGATING: 'bg-indigo-100 text-indigo-800',
+  INVESTIGATING: 'bg-sky-100 text-sky-800',
   RESOLVED: 'bg-emerald-100 text-emerald-800',
   CLOSED: 'bg-slate-200 text-slate-700',
 };

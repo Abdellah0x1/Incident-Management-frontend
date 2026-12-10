@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -35,9 +35,18 @@ import { CreateIncidentDialog } from '../components/CreateIncidentDialog';
 const ALL = '__all__';
 
 export function IncidentsPage() {
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') ?? '';
   const [page, setPage] = useState(0);
-  const [keywordInput, setKeywordInput] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [keywordInput, setKeywordInput] = useState(initialQuery);
+  const [debouncedKeyword, setDebouncedKeyword] = useState(initialQuery);
+
+  useEffect(() => {
+    const paramQ = searchParams.get('q') ?? '';
+    setKeywordInput(paramQ);
+    setDebouncedKeyword(paramQ);
+    setPage(0);
+  }, [searchParams]);
   const [status, setStatus] = useState<string>(ALL);
   const [severity, setSeverity] = useState<string>(ALL);
   const [serviceId, setServiceId] = useState<string>(ALL);
