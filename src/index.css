@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -28,25 +30,25 @@
 
 :root {
   --background: oklch(0.985 0.002 247.839);
-  --foreground: oklch(0.145 0.017 264.695);
+  --foreground: oklch(0.145 0.015 256.8);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.017 264.695);
+  --card-foreground: oklch(0.145 0.015 256.8);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.017 264.695);
-  --primary: oklch(0.457 0.24 277.023);
+  --popover-foreground: oklch(0.145 0.015 256.8);
+  --primary: oklch(0.546 0.215 258.3);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
+  --secondary: oklch(0.965 0.004 247.896);
+  --secondary-foreground: oklch(0.208 0.025 258.3);
+  --muted: oklch(0.965 0.004 247.896);
+  --muted-foreground: oklch(0.52 0.024 256.8);
+  --accent: oklch(0.965 0.004 247.896);
+  --accent-foreground: oklch(0.208 0.025 258.3);
+  --destructive: oklch(0.577 0.22 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.457 0.24 277.023);
-  --radius: 0.5rem;
+  --border: oklch(0.915 0.008 255.5);
+  --input: oklch(0.915 0.008 255.5);
+  --ring: oklch(0.546 0.215 258.3);
+  --radius: 0.625rem;
 }
 
 @layer base {
@@ -54,6 +56,6 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
   }
 }
