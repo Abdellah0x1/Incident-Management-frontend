@@ -1,44 +1,150 @@
-import { useQuery } from '@tanstack/react-query';
-import { slaApi } from '../api/slaApi';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { SeverityBadge } from '@/shared/components/SeverityBadge';
+import { RoleGuard } from '@/shared/components/RoleGuard';
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
+import { EmptyState } from '@/shared/components/EmptyState';
+import { ErrorState } from '@/shared/components/ErrorState';
+import { slaApi } from '../api/slaApi';
+import type { SlaRuleResponse } from '../types/sla.types';
+import { SlaRuleDialog } from '../components/SlaRuleDialog';
 
 export function SlaRulesPage() {
-  const { data = [], isLoading } = useQuery({
+  const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<SlaRuleResponse | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SlaRuleResponse | null>(null);
+
+  const { data = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['sla-rules'],
     queryFn: slaApi.getAllRules,
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => slaApi.deleteRule(id),
+    onSuccess: () => {
+      toast.success('SLA rule deleted');
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['sla-rules'] });
+    },
+    onError: () => {
+      toast.error('Failed to delete SLA rule');
+    },
+  });
+
+  const openCreate = () => {
+    setEditingRule(null);
+    setDialogOpen(true);
+  };
+
+  const openEdit = (rule: SlaRuleResponse) => {
+    setEditingRule(rule);
+    setDialogOpen(true);
+  };
+
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-slate-900">SLA Rules</h1>
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        {isLoading ? (
-          <p className="p-4 text-sm text-slate-500">Loading SLA rules...</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Severity</th>
-                <th className="px-4 py-3">Response (min)</th>
-                <th className="px-4 py-3">Resolution (min)</th>
-                <th className="px-4 py-3">Warning (%)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {data.map((rule) => (
-                <tr key={rule.id}>
-                  <td className="px-4 py-3">
-                    <SeverityBadge severity={rule.severity} />
-                  </td>
-                  <td className="px-4 py-3">{rule.responseMinutes}</td>
-                  <td className="px-4 py-3">{rule.resolutionMinutes}</td>
-                  <td className="px-4 py-3">{rule.warningPercent}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">SLA Rules</h1>
+          <p className="text-sm text-muted-foreground">
+            Response and resolution targets per incident severity
+          </p>
+        </div>
+        <RoleGuard allowedRoles={['ADMIN']}>
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Add / Update Rule
+          </Button>
+        </RoleGuard>
       </div>
+
+      {isLoading ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      ) : isError ? (
+        <ErrorState message="Failed to load SLA rules." onRetry={() => void refetch()} />
+      ) : data.length === 0 ? (
+        <EmptyState title="No SLA rules configured" />
+      ) : (
+        <Card>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Severity</TableHead>
+                <TableHead>Response Target (min)</TableHead>
+                <TableHead>Resolution Target (min)</TableHead>
+                <TableHead>Warning Threshold</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.map((rule) => (
+                <TableRow key={rule.id}>
+                  <TableCell>
+                    <SeverityBadge severity={rule.severity} />
+                  </TableCell>
+                  <TableCell className="font-medium">{rule.responseMinutes} min</TableCell>
+                  <TableCell className="font-medium">{rule.resolutionMinutes} min</TableCell>
+                  <TableCell>{rule.warningPercent}%</TableCell>
+                  <TableCell className="text-right">
+                    <RoleGuard allowedRoles={['ADMIN']}>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(rule)}
+                          aria-label={`Edit ${rule.severity}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleteTarget(rule)}
+                          aria-label={`Delete ${rule.severity}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </RoleGuard>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
+      <SlaRuleDialog open={dialogOpen} onOpenChange={setDialogOpen} rule={editingRule} />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={`Delete SLA rule for ${deleteTarget?.severity}?`}
+        description="New incidents with this severity will not have an SLA policy until re-added."
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
+        }}
+      />
     </div>
   );
 }
