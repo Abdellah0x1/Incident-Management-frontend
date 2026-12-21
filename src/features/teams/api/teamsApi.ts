@@ -1,8 +1,10 @@
+import type { TeamRole } from '@/features/users/types/user.types';
 import { http } from '@/shared/api/http';
 import type { PageParams, PageResponse } from '@/shared/types/pagination';
 import type {
   CreateTeamRequest,
   TeamResponse,
+  TeamMember,
   TeamSummaryResponse,
   UpdateTeamRequest,
 } from '../types/team.types';
@@ -23,8 +25,11 @@ export const teamsApi = {
   delete: (id: number) =>
     http.delete<void>(`/api/teams/${id}`).then((r) => r.data),
 
-  addMember: (teamId: number, userId: number) =>
-    http.post<TeamResponse>(`/api/teams/${teamId}/members/${userId}`).then((r) => r.data),
+  roster: (teamId: number, params: PageParams & { q: string }) =>
+    http.get<PageResponse<TeamMember>>(`/api/teams/${teamId}/members`, { params }).then((r) => r.data),
+
+  setMember: (teamId: number, userId: number, teamRole: TeamRole) =>
+    http.put(`/api/teams/${teamId}/members/${userId}`, { teamRole }),
 
   removeMember: (teamId: number, userId: number) =>
     http.delete<TeamResponse>(`/api/teams/${teamId}/members/${userId}`).then((r) => r.data),

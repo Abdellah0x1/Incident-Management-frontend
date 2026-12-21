@@ -1,10 +1,15 @@
-import type { UserSummary } from '@/features/users/types/user.types';
+import type { AccountState, TeamRole, UserSummary } from '@/features/users/types/user.types';
+
+export interface TeamMember extends UserSummary {
+  teamRole?: TeamRole;
+  accountState?: AccountState;
+}
 
 export interface TeamResponse {
   id: number;
   name: string;
   description: string | null;
-  members: UserSummary[];
+  members: TeamMember[];
   createdAt: string;
 }
 

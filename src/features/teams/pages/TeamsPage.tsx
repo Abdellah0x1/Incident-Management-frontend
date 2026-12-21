@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Pagination } from '@/shared/components/Pagination';
-import { RoleGuard } from '@/shared/components/RoleGuard';
+import { isAxiosError } from 'axios';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { hasMemberships, isPlatformAdmin } from '@/features/auth/permissions';
+import { useRefreshAccess } from '@/features/auth/useRefreshAccess';
+import { teamRoleLabels } from '@/features/users/types/user.types';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
@@ -24,11 +28,14 @@ import { TeamFormDialog } from '../components/TeamFormDialog';
 import { TeamMembersDialog } from '../components/TeamMembersDialog';
 
 export function TeamsPage() {
-  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const admin = isPlatformAdmin(user);
+  const refreshAccess = useRefreshAccess();
+  const roles = new Map(user?.memberships?.map((m) => [m.teamId, teamRoleLabels[m.teamRole]]));
   const [page, setPage] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState<TeamSummaryResponse | null>(null);
-  const [membersTeamId, setMembersTeamId] = useState<number | null>(null);
+  const [roster, setRoster] = useState<TeamSummaryResponse | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamSummaryResponse | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -41,11 +48,20 @@ export function TeamsPage() {
     onSuccess: () => {
       toast.success('Team deleted');
       setDeleteTarget(null);
-      void queryClient.invalidateQueries({ queryKey: ['teams'] });
+      if (page > 0 && data?.content.length === 1) setPage(page - 1);
     },
-    onError: () => {
-      toast.error('Failed to delete team');
+    onError: (error, id) => {
+      const code = isAxiosError(error) && error.response?.data?.code;
+      const team = data?.content.find((item) => item.id === id)?.name ?? 'This team';
+      if (code === 'TEAM_REFERENCED_BY_SERVICE') {
+        toast.error(`${team} owns or supports a service. Reassign its services before deleting it.`);
+      } else if (code === 'TEAM_HAS_MEMBERS') {
+        toast.error(`Remove all members from ${team} before deleting it.`);
+      } else {
+        toast.error('Failed to delete team');
+      }
     },
+    onSettled: refreshAccess,
   });
 
   const openCreate = () => {
@@ -67,13 +83,19 @@ export function TeamsPage() {
             Manage on-call and incident response teams
           </p>
         </div>
-        <RoleGuard allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}>
+        {admin && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             New Team
           </Button>
-        </RoleGuard>
+        )}
       </div>
+
+      {!hasMemberships(user) && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Team management requires an API with team roles. You can still view members.
+        </p>
+      )}
 
       {isLoading ? (
         <div className="space-y-2">
@@ -87,14 +109,12 @@ export function TeamsPage() {
         <EmptyState
           title="No teams yet"
           description="Create a team to group responders."
-          action={
-            <RoleGuard allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}>
+          action={admin && (
               <Button size="sm" onClick={openCreate}>
                 <Plus className="h-4 w-4" />
                 New Team
               </Button>
-            </RoleGuard>
-          }
+          )}
         />
       ) : (
         <Card>
@@ -104,7 +124,7 @@ export function TeamsPage() {
                 <TableHead>Name</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Members</TableHead>
-                <TableHead>Created</TableHead>
+                <TableHead>Your role</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -119,18 +139,19 @@ export function TeamsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setMembersTeamId(team.id)}
+                      aria-label={`Members of ${team.name}`}
+                      onClick={() => setRoster(team)}
                     >
                       <Users className="h-4 w-4" />
                       {team.memberCount} members
                     </Button>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {new Date(team.createdAt).toLocaleDateString()}
+                    {roles.get(team.id) ?? 'No membership'}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      <RoleGuard allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}>
+                      {admin && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -139,8 +160,8 @@ export function TeamsPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                      </RoleGuard>
-                      <RoleGuard allowedRoles={['ADMIN']}>
+                      )}
+                      {admin && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -150,7 +171,7 @@ export function TeamsPage() {
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
-                      </RoleGuard>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -169,19 +190,15 @@ export function TeamsPage() {
         />
       )}
 
-      <TeamFormDialog open={formOpen} onOpenChange={setFormOpen} team={editingTeam} />
+      {admin && <TeamFormDialog open={formOpen} onOpenChange={setFormOpen} team={editingTeam} />}
 
-      <TeamMembersDialog
-        teamId={membersTeamId}
-        open={membersTeamId !== null}
-        onOpenChange={(open) => !open && setMembersTeamId(null)}
-      />
+      {roster && <TeamMembersDialog team={roster} onClose={() => setRoster(null)} />}
 
       <ConfirmDialog
-        open={deleteTarget !== null}
+        open={admin && deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title={`Delete team "${deleteTarget?.name}"?`}
-        description="This removes the team and unlinks its members."
+        description="Only empty teams without service assignments can be deleted."
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
