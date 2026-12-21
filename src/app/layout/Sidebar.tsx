@@ -11,14 +11,14 @@ import {
   UserCog,
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import type { Role } from '@/features/auth/types/auth.types';
+import { canViewAudit } from '@/features/auth/permissions';
 import { cn } from '@/shared/utils/cn';
 
 interface NavItem {
   to: string;
   label: string;
   icon: typeof AlertTriangle;
-  roles?: Role[];
+  visible?: typeof canViewAudit;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -28,7 +28,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/services', label: 'Services', icon: Server },
   { to: '/sla-rules', label: 'SLA Rules', icon: Clock },
   { to: '/notifications', label: 'Notifications', icon: Bell },
-  { to: '/audit', label: 'Audit Logs', icon: FileText, roles: ['INCIDENT_MANAGER', 'ADMIN'] },
+  { to: '/audit', label: 'Audit Logs', icon: FileText, visible: canViewAudit },
   { to: '/users', label: 'Users', icon: UserCog },
   { to: '/profile', label: 'Profile', icon: Shield },
 ];
@@ -42,7 +42,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <span className="text-base font-bold text-foreground">Incident Platform</span>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {NAV_ITEMS.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map(
+        {NAV_ITEMS.filter((item) => !item.visible || item.visible(user)).map(
           ({ to, label, icon: Icon }) => (
             <NavLink
               key={to}

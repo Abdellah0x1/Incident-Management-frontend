@@ -18,18 +18,21 @@ import {
 import { Pagination } from '@/shared/components/Pagination';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
+import { useAuth } from '@/features/auth/context/AuthContext';
 import { auditApi } from '../api/auditApi';
 
 export function AuditPage() {
+  const { user } = useAuth();
+  const canReadIncidents = user?.role === 'ADMIN' || user?.role === 'INCIDENT_MANAGER';
   const [page, setPage] = useState(0);
   const [incidentFilter, setIncidentFilter] = useState('');
 
   const parsedIncidentId = Number(incidentFilter);
   const hasValidIncidentFilter =
-    incidentFilter.trim() !== '' && Number.isInteger(parsedIncidentId) && parsedIncidentId > 0;
+    canReadIncidents && incidentFilter.trim() !== '' && Number.isInteger(parsedIncidentId) && parsedIncidentId > 0;
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['audit', page, hasValidIncidentFilter ? parsedIncidentId : null],
+    queryKey: ['audit', user?.id, user?.platformRole, user?.role, page, hasValidIncidentFilter ? parsedIncidentId : null],
     queryFn: () =>
       hasValidIncidentFilter
         ? auditApi.getByIncident(parsedIncidentId, { page, size: 20 })
@@ -42,36 +45,38 @@ export function AuditPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Audit Logs</h1>
           <p className="text-sm text-muted-foreground">
-            Immutable activity trail across incidents and SLA events
+            Activity visible to your account
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            min={1}
-            placeholder="Filter by Incident ID..."
-            value={incidentFilter}
-            onChange={(e) => {
-              setIncidentFilter(e.target.value);
-              setPage(0);
-            }}
-            className="w-48"
-          />
-          {incidentFilter && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setIncidentFilter('');
+        {canReadIncidents && (
+          <div className="flex items-center gap-2">
+            <Input
+              type="number"
+              min={1}
+              placeholder="Filter by Incident ID..."
+              value={incidentFilter}
+              onChange={(e) => {
+                setIncidentFilter(e.target.value);
                 setPage(0);
               }}
-              aria-label="Clear filter"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
+              className="w-48"
+            />
+            {incidentFilter && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  setIncidentFilter('');
+                  setPage(0);
+                }}
+                aria-label="Clear filter"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {isLoading ? (

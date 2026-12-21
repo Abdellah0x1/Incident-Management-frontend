@@ -13,7 +13,7 @@ import { NotificationsPage } from '@/features/notifications/pages/NotificationsP
 import { AuditPage } from '@/features/audit/pages/AuditPage';
 import { UsersPage } from '@/features/users/pages/UsersPage';
 import { ProfilePage } from '@/features/users/pages/ProfilePage';
-import { RoleGuard } from '@/shared/components/RoleGuard';
+import { canViewAudit } from '@/features/auth/permissions';
 import type { ReactNode } from 'react';
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -28,6 +28,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 export function AppRouter() {
+  const { user } = useAuth();
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -48,17 +49,7 @@ export function AppRouter() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/sla-rules" element={<SlaRulesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
-        <Route
-          path="/audit"
-          element={
-            <RoleGuard
-              allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}
-              fallback={<Navigate to="/incidents" replace />}
-            >
-              <AuditPage />
-            </RoleGuard>
-          }
-        />
+        <Route path="/audit" element={canViewAudit(user) ? <AuditPage /> : <Navigate to="/incidents" replace />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
