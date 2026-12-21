@@ -6,9 +6,16 @@ export interface ServiceResponse {
   description: string;
   status: ServiceStatus;
   createdAt: string;
+  ownerTeamId?: number | null;
+  supportingTeamIds?: number[];
 }
 
-export interface CreateServiceRequest {
+export interface ServiceOwnership {
+  ownerTeamId: number;
+  supportingTeamIds: number[];
+}
+
+export interface CreateServiceRequest extends ServiceOwnership {
   title: string;
   description: string;
 }
