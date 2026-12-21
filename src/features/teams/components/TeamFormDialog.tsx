@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useRefreshAccess } from '@/features/auth/useRefreshAccess';
 import { teamsApi } from '../api/teamsApi';
 import type { TeamSummaryResponse } from '../types/team.types';
 
@@ -23,7 +24,7 @@ interface TeamFormDialogProps {
 }
 
 export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps) {
-  const queryClient = useQueryClient();
+  const refreshAccess = useRefreshAccess();
   const isEditing = Boolean(team);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -40,9 +41,9 @@ export function TeamFormDialog({ open, onOpenChange, team }: TeamFormDialogProps
         : teamsApi.create({ name: name.trim(), description: description.trim() || undefined }),
     onSuccess: () => {
       toast.success(isEditing ? 'Team updated' : 'Team created');
-      void queryClient.invalidateQueries({ queryKey: ['teams'] });
       onOpenChange(false);
     },
+    onSettled: refreshAccess,
     onError: () => {
       toast.error(isEditing ? 'Failed to update team' : 'Failed to create team');
     },

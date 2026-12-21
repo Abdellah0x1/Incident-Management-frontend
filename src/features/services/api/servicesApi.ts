@@ -3,6 +3,7 @@ import type { PageParams, PageResponse } from '@/shared/types/pagination';
 import type {
   CreateServiceRequest,
   ServiceResponse,
+  ServiceOwnership,
   ServiceStatus,
   UpdateServiceRequest,
 } from '../types/service.types';
@@ -10,6 +11,12 @@ import type {
 export const servicesApi = {
   getAll: (params?: PageParams) =>
     http.get<PageResponse<ServiceResponse>>('/api/services', { params }).then((r) => r.data),
+
+  unmapped: (params: PageParams) =>
+    http.get<PageResponse<ServiceResponse>>('/api/services/unmapped', { params }).then((r) => r.data),
+
+  setOwnership: (id: number, payload: ServiceOwnership) =>
+    http.put<ServiceResponse>(`/api/services/${id}/ownership`, payload).then((r) => r.data),
 
   getById: (id: number) =>
     http.get<ServiceResponse>(`/api/services/${id}`).then((r) => r.data),

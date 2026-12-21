@@ -4,15 +4,17 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../api/authApi';
 import { usersApi } from '@/features/users/api/usersApi';
-import type { UserResponse } from '@/features/users/types/user.types';
+import type { CurrentUser } from '@/features/users/types/user.types';
 import type { LoginRequest, RegisterRequest } from '../types/auth.types';
 
 interface AuthContextValue {
-  user: UserResponse | null;
+  user: CurrentUser | null;
   isLoading: boolean;
   login: (payload: LoginRequest) => Promise<void>;
   signup: (payload: RegisterRequest) => Promise<void>;
@@ -23,26 +25,35 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserResponse | null>(null);
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const queryClient = useQueryClient();
+  const revision = useRef(0);
+  const clearSession = useCallback(() => {
+    revision.current++;
+    setUser(null);
+    setIsLoading(false);
+    queryClient.clear();
+  }, [queryClient]);
+
   const refreshUser = useCallback(async () => {
+    const request = ++revision.current;
     try {
       const me = await usersApi.getMe();
-      setUser(me);
+      if (request === revision.current) setUser(me);
     } catch {
-      setUser(null);
+      if (request === revision.current) clearSession();
     } finally {
-      setIsLoading(false);
+      if (request === revision.current) setIsLoading(false);
     }
-  }, []);
+  }, [clearSession]);
 
   useEffect(() => {
     void refreshUser();
-    const handleUnauthorized = () => setUser(null);
-    window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
-  }, [refreshUser]);
+    window.addEventListener('auth:unauthorized', clearSession);
+    return () => window.removeEventListener('auth:unauthorized', clearSession);
+  }, [refreshUser, clearSession]);
 
   const login = async (payload: LoginRequest) => {
     await authApi.login(payload);
@@ -56,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     await authApi.logout();
-    setUser(null);
+    clearSession();
   };
 
   return (

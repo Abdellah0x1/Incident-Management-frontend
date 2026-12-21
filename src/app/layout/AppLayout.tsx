@@ -78,7 +78,7 @@ export function AppLayout() {
                 {user?.username}
               </span>
               <Badge variant="secondary" className="text-[10px]">
-                {user?.role}
+                {user?.platformRole ? `Platform · ${user.platformRole}` : user?.role}
               </Badge>
             </div>
 

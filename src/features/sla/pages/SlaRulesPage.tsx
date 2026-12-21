@@ -14,7 +14,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { SeverityBadge } from '@/shared/components/SeverityBadge';
-import { RoleGuard } from '@/shared/components/RoleGuard';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { isPlatformAdmin } from '@/features/auth/permissions';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
@@ -23,6 +24,7 @@ import type { SlaRuleResponse } from '../types/sla.types';
 import { SlaRuleDialog } from '../components/SlaRuleDialog';
 
 export function SlaRulesPage() {
+  const admin = isPlatformAdmin(useAuth().user);
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<SlaRuleResponse | null>(null);
@@ -64,12 +66,12 @@ export function SlaRulesPage() {
             Response and resolution targets per incident severity
           </p>
         </div>
-        <RoleGuard allowedRoles={['ADMIN']}>
+        {admin && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add / Update Rule
           </Button>
-        </RoleGuard>
+        )}
       </div>
 
       {isLoading ? (
@@ -104,7 +106,7 @@ export function SlaRulesPage() {
                   <TableCell className="font-medium">{rule.resolutionMinutes} min</TableCell>
                   <TableCell>{rule.warningPercent}%</TableCell>
                   <TableCell className="text-right">
-                    <RoleGuard allowedRoles={['ADMIN']}>
+                    {admin && (
                       <div className="flex justify-end gap-1">
                         <Button
                           variant="ghost"
@@ -124,7 +126,7 @@ export function SlaRulesPage() {
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
-                    </RoleGuard>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

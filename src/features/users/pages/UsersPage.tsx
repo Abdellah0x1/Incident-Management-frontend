@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,22 +20,19 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Pagination } from '@/shared/components/Pagination';
-import { RoleGuard } from '@/shared/components/RoleGuard';
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { useAuth } from '@/features/auth/context/AuthContext';
-import type { Role } from '@/features/auth/types/auth.types';
+import { isPlatformAdmin } from '@/features/auth/permissions';
+import { useRefreshAccess } from '@/features/auth/useRefreshAccess';
+import type { PlatformRole } from '../types/user.types';
 import { usersApi } from '../api/usersApi';
-import type { UserResponse } from '../types/user.types';
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
-  const queryClient = useQueryClient();
+  const refreshAccess = useRefreshAccess();
   const [page, setPage] = useState(0);
-  const [deleteTarget, setDeleteTarget] = useState<UserResponse | null>(null);
-
-  const isAdmin = currentUser?.role === 'ADMIN';
+  const isAdmin = isPlatformAdmin(currentUser);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['users', page],
@@ -45,27 +40,11 @@ export function UsersPage() {
   });
 
   const roleMutation = useMutation({
-    mutationFn: ({ id, role }: { id: number; role: Role }) =>
-      usersApi.updateRole(id, { role }),
-    onSuccess: (updated) => {
-      toast.success(`Updated ${updated.username}'s role to ${updated.role}`);
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
-    },
-    onError: () => {
-      toast.error('Failed to update user role');
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => usersApi.delete(id),
-    onSuccess: () => {
-      toast.success('User deleted');
-      setDeleteTarget(null);
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
-    },
-    onError: () => {
-      toast.error('Failed to delete user');
-    },
+    mutationFn: ({ id, role }: { id: number; role: PlatformRole }) =>
+      usersApi.updatePlatformRole(id, role),
+    onSuccess: (updated) => toast.success(`Updated ${updated.username}'s platform role`),
+    onError: () => toast.error('Failed to update platform role'),
+    onSettled: refreshAccess,
   });
 
   return (
@@ -94,9 +73,8 @@ export function UsersPage() {
               <TableRow>
                 <TableHead>Username</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
+                <TableHead>Platform role</TableHead>
                 <TableHead>Joined</TableHead>
-                {isAdmin && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -114,46 +92,29 @@ export function UsersPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{u.email}</TableCell>
                     <TableCell>
-                      {isAdmin ? (
+                      {isAdmin && u.platformRole ? (
                         <Select
-                          value={u.role}
+                          value={u.platformRole}
                           disabled={isSelf || roleMutation.isPending}
                           onValueChange={(v) =>
-                            roleMutation.mutate({ id: u.id, role: v as Role })
+                            roleMutation.mutate({ id: u.id, role: v as PlatformRole })
                           }
                         >
-                          <SelectTrigger className="w-44">
+                          <SelectTrigger aria-label={`Platform role for ${u.username}`} className="w-44">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="VIEWER">VIEWER</SelectItem>
-                            <SelectItem value="INCIDENT_MANAGER">INCIDENT_MANAGER</SelectItem>
+                            <SelectItem value="USER">USER</SelectItem>
                             <SelectItem value="ADMIN">ADMIN</SelectItem>
                           </SelectContent>
                         </Select>
                       ) : (
-                        <Badge variant="secondary">{u.role}</Badge>
+                        <Badge variant="secondary">{u.platformRole ?? 'Unavailable'}</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {new Date(u.createdAt).toLocaleDateString()}
                     </TableCell>
-                    {isAdmin && (
-                      <TableCell className="text-right">
-                        <RoleGuard allowedRoles={['ADMIN']}>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={isSelf}
-                            className="text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeleteTarget(u)}
-                            aria-label={`Delete ${u.username}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </RoleGuard>
-                      </TableCell>
-                    )}
                   </TableRow>
                 );
               })}
@@ -170,17 +131,6 @@ export function UsersPage() {
           onPageChange={setPage}
         />
       )}
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={`Delete user "${deleteTarget?.username}"?`}
-        description="This permanently deletes the user account."
-        loading={deleteMutation.isPending}
-        onConfirm={() => {
-          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
-        }}
-      />
     </div>
   );
 }
