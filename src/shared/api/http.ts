@@ -36,9 +36,12 @@ http.interceptors.response.use(
     // Never retry a denied profile, incident detail or automatic eligibility probe.
     if (error.response?.status === 403 && (
       /^\/api\/(incidents\/\d+\/(comments|attachments|assignees|assign|status)|audit\/incidents\/)/.test(url)
-      || (error.config?.method !== 'get' && /^\/api\/(incidents|admin\/emergency)/.test(url))
+      || (error.config?.method !== 'get' && /^\/api\/(incidents|notifications|admin\/emergency)/.test(url))
       || /^\/api\/incidents\/creation-services\/\d+\/assignees/.test(url)
     )) window.dispatchEvent(new CustomEvent('auth:access-denied'));
+    if (error.response?.status === 404 && /^\/api\/notifications\/\d+\/read$/.test(url)) {
+      window.dispatchEvent(new CustomEvent('auth:access-denied'));
+    }
     if (error.response?.status === 401) {
       const isAuthRoute =
         window.location.pathname === '/login' ||

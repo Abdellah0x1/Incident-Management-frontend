@@ -96,3 +96,36 @@ test('incident assignment uses a paginated scoped lookup', async ({ page, api })
   expect((await sent).postDataJSON()).toEqual({ assignedToId: 104 });
   expect(api.requests).not.toContain('GET /users');
 });
+
+test('a responder can open audit but a denied incident filter never falls back to global', async ({ page, api }) => {
+  api.me.role = 'VIEWER';
+  api.me.memberships = [{ teamId: 201, teamRole: 'RESPONDER' }];
+  await page.goto('/audit?incidentId=402');
+  await expect(page.getByText('Audit unavailable for this incident.')).toBeVisible();
+  expect(api.requests).toContain('GET /incidents/402');
+  await page.route('**/api/audit?*', route => route.fulfill({ json: paged([]) }));
+  await page.getByRole('button', { name: 'Clear filter' }).click();
+  await expect(page.getByText('No audit logs found')).toBeVisible();
+});
+
+test('legacy manager without membership cannot enter the audit feed', async ({ page, api }) => {
+  api.me.memberships = [];
+  await page.goto('/audit');
+  await expect(page).toHaveURL(/incidents$/);
+  await expect(page.getByRole('link', { name: /Audit/ })).toHaveCount(0);
+});
+
+test('lost membership clears an open notification preview', async ({ page, api }) => {
+  await page.route('**/api/notifications?*', route => route.fulfill({ json: paged(api.me.memberships.length ?
+    [{ id: 1, title: 'Restricted preview', incidentId: 401 }] : []) }));
+  await page.goto('/incidents/401');
+  const bell = page.getByRole('button', { name: 'Notifications', exact: true });
+  await bell.click();
+  await expect(page.getByText('Restricted preview')).toBeVisible();
+  api.me.memberships = [];
+  api.actions = publicActions;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Restricted preview')).toHaveCount(0);
+  await bell.click();
+  await expect(page.getByText("You're all caught up!")).toBeVisible();
+});

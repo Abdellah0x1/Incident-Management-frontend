@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/context/AuthContext';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,11 +16,13 @@ import { notificationsApi } from '../api/notificationsApi';
 export function NotificationsPage() {
   const [page, setPage] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const { accessKey } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['notifications', page, unreadOnly],
-    queryFn: () => notificationsApi.getMine(unreadOnly, { page, size: 20 }),
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ['notifications', accessKey, page, unreadOnly],
+    gcTime: 0, staleTime: 0, retry: false,
+    queryFn: ({ signal }) => notificationsApi.getMine(unreadOnly, { page, size: 20 }, signal),
   });
 
   const markReadMutation = useMutation({
@@ -72,7 +75,7 @@ export function NotificationsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {isFetching ? (
         <div className="space-y-2">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />

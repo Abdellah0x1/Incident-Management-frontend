@@ -3,16 +3,16 @@ import type { MessageResponse, PageParams, PageResponse } from '@/shared/types/p
 import type { NotificationResponse } from '../types/notification.types';
 
 export const notificationsApi = {
-  getMine: (unreadOnly = false, params?: PageParams) =>
+  getMine: (unreadOnly = false, params?: PageParams, signal?: AbortSignal) =>
     http
       .get<PageResponse<NotificationResponse>>('/api/notifications', {
-        params: { unreadOnly, ...params },
+        signal, params: { unreadOnly, ...params },
       })
       .then((r) => r.data),
 
-  getUnreadCount: () =>
+  getUnreadCount: (signal?: AbortSignal) =>
     http
-      .get<{ unreadCount: number }>('/api/notifications/unread-count')
+      .get<{ unreadCount: number }>('/api/notifications/unread-count', { signal })
       .then((r) => r.data.unreadCount),
 
   markAsRead: (id: number) =>

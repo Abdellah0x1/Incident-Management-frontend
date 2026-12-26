@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/context/AuthContext';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,17 +9,20 @@ import { notificationsApi } from '../api/notificationsApi';
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const { accessKey } = useAuth();
   const queryClient = useQueryClient();
 
   const { data: unreadCount = 0 } = useQuery({
-    queryKey: ['notifications', 'unread-count'],
-    queryFn: notificationsApi.getUnreadCount,
+    queryKey: ['notifications', accessKey, 'unread-count'],
+    queryFn: ({ signal }) => notificationsApi.getUnreadCount(signal),
+    gcTime: 0, retry: false,
     refetchInterval: 30_000,
   });
 
-  const { data: unreadPage } = useQuery({
-    queryKey: ['notifications', 'popover'],
-    queryFn: () => notificationsApi.getMine(true, { page: 0, size: 5 }),
+  const { data: unreadPage, isFetching, isError } = useQuery({
+    queryKey: ['notifications', accessKey, 'popover'],
+    gcTime: 0, staleTime: 0, retry: false,
+    queryFn: ({ signal }) => notificationsApi.getMine(true, { page: 0, size: 5 }, signal),
     enabled: open,
   });
 
@@ -53,7 +57,8 @@ export function NotificationBell() {
           </Link>
         </div>
 
-        {!unreadPage || unreadPage.content.length === 0 ? (
+        {isFetching ? <p className="p-4">Loading…</p> : isError ? <p role="alert" className="p-4">Notifications unavailable.</p> :
+          !unreadPage || unreadPage.content.length === 0 ? (
           <p className="p-4 text-center text-xs text-muted-foreground">You're all caught up!</p>
         ) : (
           <ul className="max-h-72 divide-y overflow-y-auto">
