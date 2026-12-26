@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useIncidentChange } from '../api/useIncident';
 import {
   Dialog,
   DialogContent,
@@ -33,44 +33,31 @@ export function EditIncidentDialog({
   open,
   onOpenChange,
 }: EditIncidentDialogProps) {
-  const queryClient = useQueryClient();
+  const change = useIncidentChange(incident.id, () => onOpenChange(false));
   const [title, setTitle] = useState(incident.title);
-  const [description, setDescription] = useState(incident.description);
+  const [description, setDescription] = useState(incident.description ?? '');
   const [severity, setSeverity] = useState<IncidentSeverity>(incident.severity);
 
-  useEffect(() => {
-    setTitle(incident.title);
-    setDescription(incident.description);
-    setSeverity(incident.severity);
-  }, [incident, open]);
-
+  const canChangeSeverity = incident.allowedActions?.includes('CHANGE_SEVERITY');
+  const patch = {
+    ...(title.trim() !== incident.title && { title: title.trim() }),
+    ...(description !== (incident.description ?? '') && { description: description.trim() }),
+    ...(canChangeSeverity && severity !== incident.severity && { severity }),
+  };
   const mutation = useMutation({
     mutationFn: (payload: Parameters<typeof incidentsApi.update>[1]) =>
       incidentsApi.update(incident.id, payload),
-    onSuccess: () => {
-      toast.success('Incident updated');
-      void queryClient.invalidateQueries({ queryKey: ['incidents', incident.id] });
-      void queryClient.invalidateQueries({ queryKey: ['incidents'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      onOpenChange(false);
-    },
-    onError: () => {
-      toast.error('Failed to update incident');
-    },
+    ...change,
   });
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    mutation.mutate({
-      title: title.trim(),
-      description: description.trim(),
-      severity,
-    });
+    if (title.trim() && Object.keys(patch).length && !mutation.isPending) mutation.mutate(patch);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Incident #{incident.id}</DialogTitle>
         </DialogHeader>
@@ -80,6 +67,7 @@ export function EditIncidentDialog({
             <Label htmlFor="edit-title">Title</Label>
             <Input
               id="edit-title"
+              maxLength={200}
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -97,7 +85,7 @@ export function EditIncidentDialog({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            {canChangeSeverity && <div className="space-y-1.5">
               <Label>Severity</Label>
               <Select
                 value={severity}
@@ -113,7 +101,7 @@ export function EditIncidentDialog({
                   <SelectItem value="CRITICAL">CRITICAL</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
 
             <div className="space-y-1.5">
               <Label>Service</Label>
@@ -125,7 +113,7 @@ export function EditIncidentDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={mutation.isPending || !title.trim() || !Object.keys(patch).length}>
               {mutation.isPending ? 'Saving...' : 'Save changes'}
             </Button>
           </DialogFooter>

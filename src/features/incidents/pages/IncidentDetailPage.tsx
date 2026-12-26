@@ -145,7 +145,7 @@ function Workspace({ incidentId }: { incidentId: number }) {
         </div>
 
         <div className="space-y-4">
-          {can('CLOSE') && <StatusTransitionCard incidentId={incident.id} currentStatus={incident.status} />}
+          <StatusTransitionCard incident={incident} />
 
           <SlaStatusCard sla={slaQuery.data ?? incident.sla} />
 
