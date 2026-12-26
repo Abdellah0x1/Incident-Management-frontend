@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, accessKey } = useAuth();
   const navigate = useNavigate();
   const [quickSearch, setQuickSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -68,7 +68,7 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            <NotificationBell />
+            <NotificationBell key={accessKey} />
 
             <div className="flex items-center gap-2 rounded-full border bg-background py-1 pl-1 pr-3 text-sm">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">

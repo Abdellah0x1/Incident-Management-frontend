@@ -26,7 +26,7 @@ async function install(page: Page) {
     requests: [] as string[],
     unexpected: [] as string[],
   };
-  await page.route('**/api/**', async (route) => {
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.slice(4);
     const key = request.method() + ' ' + path;
