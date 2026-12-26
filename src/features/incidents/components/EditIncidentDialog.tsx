@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -21,15 +21,12 @@ import {
 } from '@/components/ui/select';
 import { incidentsApi } from '../api/incidentsApi';
 import type { IncidentResponse, IncidentSeverity } from '../types/incident.types';
-import { servicesApi } from '@/features/services/api/servicesApi';
 
 interface EditIncidentDialogProps {
   incident: IncidentResponse;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-const NONE = '__none__';
 
 export function EditIncidentDialog({
   incident,
@@ -40,22 +37,12 @@ export function EditIncidentDialog({
   const [title, setTitle] = useState(incident.title);
   const [description, setDescription] = useState(incident.description);
   const [severity, setSeverity] = useState<IncidentSeverity>(incident.severity);
-  const [serviceId, setServiceId] = useState<string>(
-    incident.serviceId ? String(incident.serviceId) : NONE
-  );
 
   useEffect(() => {
     setTitle(incident.title);
     setDescription(incident.description);
     setSeverity(incident.severity);
-    setServiceId(incident.serviceId ? String(incident.serviceId) : NONE);
   }, [incident, open]);
-
-  const { data: servicesPage } = useQuery({
-    queryKey: ['services', 'all'],
-    queryFn: () => servicesApi.getAll({ page: 0, size: 100 }),
-    enabled: open,
-  });
 
   const mutation = useMutation({
     mutationFn: (payload: Parameters<typeof incidentsApi.update>[1]) =>
@@ -78,7 +65,6 @@ export function EditIncidentDialog({
       title: title.trim(),
       description: description.trim(),
       severity,
-      serviceId: serviceId !== NONE ? Number(serviceId) : null,
     });
   };
 
@@ -131,19 +117,7 @@ export function EditIncidentDialog({
 
             <div className="space-y-1.5">
               <Label>Service</Label>
-              <Select value={serviceId} onValueChange={setServiceId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
-                  {servicesPage?.content.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <p className="text-sm">{incident.serviceTitle ?? "Unmapped"}</p>
             </div>
           </div>
 

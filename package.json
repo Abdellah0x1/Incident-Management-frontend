@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test:incidents": "playwright test --config playwright.incidents.config.ts",
     "test:admin": "playwright test --config playwright.admin.config.ts"
   },
   "dependencies": {

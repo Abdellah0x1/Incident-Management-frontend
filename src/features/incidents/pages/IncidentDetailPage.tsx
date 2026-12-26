@@ -156,9 +156,9 @@ export function IncidentDetailPage() {
 
           <Tabs defaultValue="comments">
             <TabsList>
-              <TabsTrigger value="comments">Comments ({incident.commentCount})</TabsTrigger>
+              <TabsTrigger value="comments">Comments{incident.investigation?.commentCount != null && ` (${incident.investigation.commentCount})`}</TabsTrigger>
               <TabsTrigger value="attachments">
-                Attachments ({incident.attachmentCount})
+                Attachments{incident.investigation?.attachmentCount != null && ` (${incident.investigation.attachmentCount})`}
               </TabsTrigger>
               {canManage && <TabsTrigger value="activity">Activity</TabsTrigger>}
             </TabsList>

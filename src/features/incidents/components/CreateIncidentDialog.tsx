@@ -72,12 +72,13 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (serviceId === NONE) return;
     mutation.mutate({
       title: title.trim(),
       description: description.trim(),
       severity,
       assignedToId: assignedToId !== NONE ? Number(assignedToId) : null,
-      serviceId: serviceId !== NONE ? Number(serviceId) : null,
+      serviceId: Number(serviceId),
     });
   };
 
@@ -171,7 +172,7 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={mutation.isPending || serviceId === NONE}>
               {mutation.isPending ? 'Creating...' : 'Create Incident'}
             </Button>
           </DialogFooter>

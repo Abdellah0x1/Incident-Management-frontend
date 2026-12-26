@@ -1,4 +1,3 @@
-import type { UserSummary } from '@/features/users/types/user.types';
 import type { SlaStatusResponse } from '@/features/sla/types/sla.types';
 import type { PageParams } from '@/shared/types/pagination';
 
@@ -10,6 +9,19 @@ export type IncidentStatus =
   | 'INVESTIGATING'
   | 'RESOLVED'
   | 'CLOSED';
+
+export type IncidentAction =
+  | 'READ_SUMMARY' | 'READ_DESCRIPTION' | 'READ_SERVICES' | 'READ_PUBLIC_TIMELINE'
+  | 'READ_COMMENTS' | 'READ_ATTACHMENTS' | 'READ_AUDIT' | 'DOWNLOAD_ATTACHMENT'
+  | 'EDIT' | 'ASSIGN' | 'CHANGE_SEVERITY' | 'COMMENT' | 'UPLOAD_ATTACHMENT'
+  | 'ACKNOWLEDGE' | 'INVESTIGATE' | 'RESOLVE' | 'REOPEN' | 'CLOSE';
+
+export interface UserSummary { id: number; username: string }
+export type AssigneeChoice = UserSummary;
+export interface ServiceChoice { id: number; title: string }
+export type PublicTimelineEvent =
+  | { type: 'CREATED'; timestamp: string }
+  | { type: 'STATUS_CHANGED'; timestamp: string; fromStatus: IncidentStatus; toStatus: IncidentStatus };
 
 export interface IncidentResponse {
   id: number;
@@ -26,8 +38,8 @@ export interface IncidentResponse {
   acknowledgedAt: string | null;
   resolvedAt: string | null;
   closedAt: string | null;
-  commentCount: number;
-  attachmentCount: number;
+  allowedActions?: IncidentAction[];
+  investigation?: { commentCount?: number | null; attachmentCount?: number | null };
   sla: SlaStatusResponse | null;
 }
 
@@ -46,6 +58,7 @@ export interface IncidentSearchParams extends PageParams {
   severity?: IncidentSeverity;
   assignedToId?: number;
   serviceId?: number;
+  teamId?: number;
   from?: string;
   to?: string;
   q?: string;
@@ -56,14 +69,13 @@ export interface CreateIncidentRequest {
   description: string;
   severity: IncidentSeverity;
   assignedToId?: number | null;
-  serviceId?: number | null;
+  serviceId: number;
 }
 
 export interface UpdateIncidentRequest {
   title?: string;
   description?: string;
   severity?: IncidentSeverity;
-  serviceId?: number | null;
 }
 
 export interface CommentResponse {
