@@ -6,8 +6,8 @@ export const auditApi = {
   getAll: (params?: PageParams) =>
     http.get<PageResponse<ActivityLogDTO>>('/api/audit', { params }).then((r) => r.data),
 
-  getByIncident: (incidentId: number, params?: PageParams) =>
+  getByIncident: (incidentId: number, params?: PageParams, signal?: AbortSignal) =>
     http
-      .get<PageResponse<ActivityLogDTO>>(`/api/audit/incidents/${incidentId}`, { params })
+      .get<PageResponse<ActivityLogDTO>>(`/api/audit/incidents/${incidentId}`, { params, signal })
       .then((r) => r.data),
 };

@@ -63,9 +63,6 @@ export const incidentsApi = {
       .patch<IncidentResponse>(`/api/incidents/${id}/assign`, { assignedToId })
       .then((r) => r.data),
 
-  delete: (id: number) =>
-    http.delete<void>(`/api/incidents/${id}`).then((r) => r.data),
-
   // Comments
   getComments: (incidentId: number, params?: PageParams, signal?: AbortSignal) =>
     http
@@ -75,11 +72,6 @@ export const incidentsApi = {
   addComment: (incidentId: number, payload: CreateCommentRequest) =>
     http
       .post<CommentResponse>(`/api/incidents/${incidentId}/comments`, payload)
-      .then((r) => r.data),
-
-  deleteComment: (incidentId: number, commentId: number) =>
-    http
-      .delete<void>(`/api/incidents/${incidentId}/comments/${commentId}`)
       .then((r) => r.data),
 
   // Attachments
@@ -99,9 +91,4 @@ export const incidentsApi = {
       })
       .then((r) => r.data);
   },
-
-  deleteAttachment: (incidentId: number, attachmentId: number) =>
-    http
-      .delete<void>(`/api/incidents/${incidentId}/attachments/${attachmentId}`)
-      .then((r) => r.data),
 };
