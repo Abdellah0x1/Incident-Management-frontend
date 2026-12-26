@@ -9,8 +9,8 @@ import type {
 } from '../types/service.types';
 
 export const servicesApi = {
-  getAll: (params?: PageParams) =>
-    http.get<PageResponse<ServiceResponse>>('/api/services', { params }).then((r) => r.data),
+  getAll: (params?: PageParams, signal?: AbortSignal) =>
+    http.get<PageResponse<ServiceResponse>>('/api/services', { params, signal }).then((r) => r.data),
 
   unmapped: (params: PageParams) =>
     http.get<PageResponse<ServiceResponse>>('/api/services/unmapped', { params }).then((r) => r.data),

@@ -1,3 +1,6 @@
+import { useMutation } from '@tanstack/react-query';
+import { incidentsApi } from '../api/incidentsApi';
+import { ChoicePicker } from '../components/ChoicePicker';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -16,7 +19,7 @@ import { SlaStatusCard } from '../components/SlaStatusCard';
 import { CommentSection } from '../components/CommentSection';
 import { AttachmentSection } from '../components/AttachmentSection';
 import { IncidentActivityTab } from '../components/IncidentActivityTab';
-import { useIncident } from '../api/useIncident';
+import { useIncident, useIncidentChange } from '../api/useIncident';
 import { Timeline } from '../components/Timeline';
 import type { IncidentAction } from '../types/incident.types';
 
@@ -36,6 +39,11 @@ function Workspace({ incidentId }: { incidentId: number }) {
   const [editOpen, setEditOpen] = useState(false);
   const [tab, setTab] = useState('timeline');
   const incidentQuery = useIncident(incidentId);
+  const change = useIncidentChange(incidentId);
+  const assignment = useMutation({
+    mutationFn: (userId: number | null) => incidentsApi.assign(incidentId, userId),
+    ...change,
+  });
   const slaQuery = useQuery({
     queryKey: ['incidents', incidentId, 'sla'],
     queryFn: () => slaApi.getIncidentSla(incidentId),
@@ -156,7 +164,11 @@ function Workspace({ incidentId }: { incidentId: number }) {
             <CardContent className="space-y-3 text-sm">
               <div className="space-y-1">
                 <span className="text-xs font-medium text-muted-foreground">Assignee</span>
-                <p>{incident.assignedTo?.username ?? 'Unassigned'}</p>
+                {can('ASSIGN') ? (
+                  <ChoicePicker label="Assign incident" value={incident.assignedTo} empty="Unassigned"
+                    source={{ kind: 'incident', id: incidentId }} disabled={assignment.isPending}
+                    onChange={(user) => assignment.mutate(user?.id ?? null)} />
+                ) : <p>{incident.assignedTo?.username ?? 'Unassigned'}</p>}
               </div>
 
               <div className="flex justify-between border-t pt-2">

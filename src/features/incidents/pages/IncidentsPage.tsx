@@ -26,8 +26,9 @@ import { StatusBadge } from '@/shared/components/StatusBadge';
 import { SeverityBadge } from '@/shared/components/SeverityBadge';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
-import { servicesApi } from '@/features/services/api/servicesApi';
-import { usersApi } from '@/features/users/api/usersApi';
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { useTeamDirectory } from '@/features/teams/api/useTeamDirectory';
+import { ChoicePicker, type Choice } from '../components/ChoicePicker';
 import { incidentsApi } from '../api/incidentsApi';
 import type { IncidentSeverity, IncidentStatus } from '../types/incident.types';
 import { CreateIncidentDialog } from '../components/CreateIncidentDialog';
@@ -49,8 +50,11 @@ export function IncidentsPage() {
   }, [searchParams]);
   const [status, setStatus] = useState<string>(ALL);
   const [severity, setSeverity] = useState<string>(ALL);
-  const [serviceId, setServiceId] = useState<string>(ALL);
-  const [assignedToId, setAssignedToId] = useState<string>(ALL);
+  const [service, setService] = useState<Choice | null>(null);
+  const [assignee, setAssignee] = useState<Choice | null>(null);
+  const [teamId, setTeamId] = useState(ALL);
+  const { accessKey } = useAuth();
+  const teams = useTeamDirectory(true);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -63,25 +67,23 @@ export function IncidentsPage() {
     return () => clearTimeout(timer);
   }, [keywordInput]);
 
-  const { data: servicesPage } = useQuery({
-    queryKey: ['services', 'all'],
-    queryFn: () => servicesApi.getAll({ page: 0, size: 100 }),
+  const eligible = useQuery({
+    queryKey: ['incidents', 'creation-services', accessKey],
+    queryFn: ({ signal }) => incidentsApi.creationServices({ page: 0, size: 1 }, signal),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
-
-  const { data: usersPage } = useQuery({
-    queryKey: ['users', 'all'],
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }),
-  });
-
+  const canCreate = eligible.isSuccess && eligible.data.content.length > 0;
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [
-      'incidents',
-      page,
+      'incidents', 'list', accessKey, page,
       debouncedKeyword,
       status,
       severity,
-      serviceId,
-      assignedToId,
+      service?.id,
+      assignee?.id,
+      teamId,
       fromDate,
       toDate,
     ],
@@ -92,8 +94,9 @@ export function IncidentsPage() {
         q: debouncedKeyword || undefined,
         status: status !== ALL ? (status as IncidentStatus) : undefined,
         severity: severity !== ALL ? (severity as IncidentSeverity) : undefined,
-        serviceId: serviceId !== ALL ? Number(serviceId) : undefined,
-        assignedToId: assignedToId !== ALL ? Number(assignedToId) : undefined,
+        serviceId: service?.id,
+        assignedToId: assignee?.id,
+        teamId: teamId !== ALL ? Number(teamId) : undefined,
         from: fromDate ? `${fromDate}T00:00:00` : undefined,
         to: toDate ? `${toDate}T23:59:59` : undefined,
       }),
@@ -103,8 +106,7 @@ export function IncidentsPage() {
     Boolean(keywordInput) ||
     status !== ALL ||
     severity !== ALL ||
-    serviceId !== ALL ||
-    assignedToId !== ALL ||
+    !!service || !!assignee || teamId !== ALL ||
     Boolean(fromDate) ||
     Boolean(toDate);
 
@@ -113,8 +115,9 @@ export function IncidentsPage() {
     setDebouncedKeyword('');
     setStatus(ALL);
     setSeverity(ALL);
-    setServiceId(ALL);
-    setAssignedToId(ALL);
+    setService(null);
+    setAssignee(null);
+    setTeamId(ALL);
     setFromDate('');
     setToDate('');
     setPage(0);
@@ -129,12 +132,16 @@ export function IncidentsPage() {
             Search, filter, and manage active and historical incidents
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        {canCreate && <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
           New Incident
-        </Button>
+        </Button>}
       </div>
 
+      {eligible.isError && <p role="status" className="text-sm text-muted-foreground">
+        Could not check which services you can create incidents for.{' '}
+        <button className="underline" onClick={() => void eligible.refetch()}>Retry</button>
+      </p>}
       <Card>
         <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-6">
           <Input
@@ -184,47 +191,21 @@ export function IncidentsPage() {
             </SelectContent>
           </Select>
 
-          <Select
-            value={serviceId}
-            onValueChange={(v) => {
-              setServiceId(v);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Service" />
-            </SelectTrigger>
+          <ChoicePicker label="Filter by service" source={{ kind: 'catalog' }}
+            value={service} empty="All services" onChange={(v) => { setService(v); setPage(0); }} />
+          <ChoicePicker label="Filter by assignee" source={{ kind: 'directory' }}
+            value={assignee} empty="All assignees" onChange={(v) => { setAssignee(v); setPage(0); }} />
+          <Select value={teamId} onValueChange={(v) => { setTeamId(v); setPage(0); }}>
+            <SelectTrigger aria-label="Filter by team"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All Services</SelectItem>
-              {servicesPage?.content.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.title}
-                </SelectItem>
+              <SelectItem value={ALL}>All teams</SelectItem>
+              {Array.from(teams.data ?? []).map(([id, name]) => (
+                <SelectItem key={id} value={String(id)}>{name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          <Select
-            value={assignedToId}
-            onValueChange={(v) => {
-              setAssignedToId(v);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Assignee" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All Assignees</SelectItem>
-              {usersPage?.content.map((u) => (
-                <SelectItem key={u.id} value={String(u.id)}>
-                  {u.username}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <div className="flex items-center gap-2 lg:col-span-3">
+          <div className="flex flex-wrap items-center gap-2 lg:col-span-5">
             <Input
               type="date"
               aria-label="From date"
@@ -329,7 +310,7 @@ export function IncidentsPage() {
         />
       )}
 
-      <CreateIncidentDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {canCreate && createOpen && <CreateIncidentDialog open onOpenChange={setCreateOpen} />}
     </div>
   );
 }

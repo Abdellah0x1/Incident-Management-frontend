@@ -1,4 +1,4 @@
-import { test, expect, incident, publicActions, responder } from './fixture';
+import { test, expect, incident, publicActions, responder, paged } from './fixture';
 
 test('public incidents omit investigation counts and account emails', () => {
   const detail = JSON.parse(JSON.stringify(incident(402, publicActions)));
@@ -7,7 +7,6 @@ test('public incidents omit investigation counts and account emails', () => {
 });
 
 test('logout removes the workspace even when the server cannot end the session', async ({ page, api }) => {
-  await page.route('**/api/users?*', (route) => route.fulfill({ json: { content: [] } }));
   await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 503 }));
   await page.goto('/incidents');
   await expect(page.getByText('Checkout timeout')).toBeVisible();
@@ -59,4 +58,41 @@ test('a lead must confirm closure and the request cannot transfer services', asy
   await page.getByRole('button', { name: 'Close incident' }).click();
   await expect.poll(() => changes).toEqual([{ status: 'CLOSED' }]);
   await expect(page.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+});
+
+test('creation depends on eligible services and resets candidates on service change', async ({ page, api }) => {
+  await page.goto('/incidents');
+  await expect(page.getByText('Checkout timeout')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New Incident' })).toHaveCount(0);
+  await page.route('**/api/incidents/creation-services?*', route => route.fulfill({
+    json: paged([{ id: 301, title: 'Payments' }, { id: 302, title: 'Orders' }]),
+  }));
+  await page.route('**/api/incidents/creation-services/301/assignees?*', route =>
+    route.fulfill({ json: paged([{ id: 104, username: 'Samir' }]) }));
+  await page.reload();
+  const button = (name: string | RegExp) => page.getByRole('button', { name });
+  await button('New Incident').click();
+  await button(/^Service:/).click();
+  await button('Payments').click();
+  await button(/^Assignee:/).click();
+  await button('Samir').click();
+  await button(/^Service:/).click();
+  await button('Orders').click();
+  await expect(button('Assignee: Unassigned')).toBeVisible();
+  expect(api.requests).not.toContain('GET /users');
+});
+
+test('incident assignment uses a paginated scoped lookup', async ({ page, api }) => {
+  await page.route('**/api/incidents/401/assignees?*', route => {
+    const second = new URL(route.request().url()).searchParams.get('page') === '1';
+    return route.fulfill({ json: { ...paged([{ id: 104, username: second ? 'Samir' : 'Amal' }]), last: second } });
+  });
+  await page.route('**/api/incidents/401/assign', route => route.fulfill({ json: incident(401, responder) }));
+  await page.goto('/incidents/401');
+  await page.getByRole('button', { name: /Assign incident/ }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const sent = page.waitForRequest('**/api/incidents/401/assign');
+  await page.getByRole('button', { name: 'Samir' }).click();
+  expect((await sent).postDataJSON()).toEqual({ assignedToId: 104 });
+  expect(api.requests).not.toContain('GET /users');
 });

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -22,35 +22,22 @@ import {
 } from '@/components/ui/select';
 import { incidentsApi } from '../api/incidentsApi';
 import type { IncidentSeverity } from '../types/incident.types';
-import { servicesApi } from '@/features/services/api/servicesApi';
-import { usersApi } from '@/features/users/api/usersApi';
+import { ChoicePicker, type Choice } from './ChoicePicker';
+import { isAxiosError } from 'axios';
+import { incidentError } from '../api/useIncident';
 
 interface CreateIncidentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const NONE = '__none__';
-
 export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialogProps) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity>('MEDIUM');
-  const [assignedToId, setAssignedToId] = useState<string>(NONE);
-  const [serviceId, setServiceId] = useState<string>(NONE);
-
-  const { data: servicesPage } = useQuery({
-    queryKey: ['services', 'all'],
-    queryFn: () => servicesApi.getAll({ page: 0, size: 100 }),
-    enabled: open,
-  });
-
-  const { data: usersPage } = useQuery({
-    queryKey: ['users', 'all'],
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }),
-    enabled: open,
-  });
+  const [service, setService] = useState<Choice | null>(null);
+  const [assignee, setAssignee] = useState<Choice | null>(null);
 
   const mutation = useMutation({
     mutationFn: incidentsApi.create,
@@ -61,33 +48,35 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
       setTitle('');
       setDescription('');
       setSeverity('MEDIUM');
-      setAssignedToId(NONE);
-      setServiceId(NONE);
       onOpenChange(false);
     },
-    onError: () => {
-      toast.error('Failed to create incident');
+    onError: (error) => {
+      if (isAxiosError(error) && [404, 409].includes(error.response?.status ?? 0)) {
+        setAssignee(null);
+        void queryClient.invalidateQueries({ queryKey: ['incidents', 'creation-services'] });
+        toast.error(incidentError(error));
+      } else if (!isAxiosError(error) || error.response?.status !== 403) toast.error('Failed to create incident');
     },
   });
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (serviceId === NONE) return;
+    if (!service || !title.trim() || !description.trim() || mutation.isPending) return;
     mutation.mutate({
       title: title.trim(),
       description: description.trim(),
       severity,
-      assignedToId: assignedToId !== NONE ? Number(assignedToId) : null,
-      serviceId: Number(serviceId),
+      assignedToId: assignee?.id ?? null,
+      serviceId: service.id,
     });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Create Incident</DialogTitle>
-          <DialogDescription>Report a new incident and optionally assign it.</DialogDescription>
+          <DialogDescription>Choose a service your team supports. Assignment is optional.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -95,6 +84,7 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
             <Label htmlFor="inc-title">Title</Label>
             <Input
               id="inc-title"
+              maxLength={200}
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -114,7 +104,7 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Severity</Label>
               <Select
@@ -135,36 +125,15 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
 
             <div className="space-y-1.5">
               <Label>Service</Label>
-              <Select value={serviceId} onValueChange={setServiceId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
-                  {servicesPage?.content.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ChoicePicker label="Service" value={service} source={{ kind: 'creation' }}
+                onChange={(choice) => { setService(choice); setAssignee(null); }} />
             </div>
-
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label>Assignee</Label>
-              <Select value={assignedToId} onValueChange={setAssignedToId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Unassigned" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Unassigned</SelectItem>
-                  {usersPage?.content.map((u) => (
-                    <SelectItem key={u.id} value={String(u.id)}>
-                      {u.username}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {service ? (
+                <ChoicePicker key={service.id} label="Assignee" value={assignee} empty="Unassigned"
+                  source={{ kind: 'service', id: service.id }} onChange={setAssignee} />
+              ) : <p className="text-sm text-muted-foreground">Choose a service first</p>}
             </div>
           </div>
 
@@ -172,7 +141,7 @@ export function CreateIncidentDialog({ open, onOpenChange }: CreateIncidentDialo
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending || serviceId === NONE}>
+            <Button type="submit" disabled={mutation.isPending || !service || !title.trim() || !description.trim()}>
               {mutation.isPending ? 'Creating...' : 'Create Incident'}
             </Button>
           </DialogFooter>
