@@ -1,10 +1,11 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { saveDownload } from '@/shared/utils/saveDownload';
+import { ErrorState } from '@/shared/components/ErrorState';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileIcon, Trash2, Upload } from 'lucide-react';
+import { Download, FileIcon, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { Pagination } from '@/shared/components/Pagination';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { incidentsApi } from '../api/incidentsApi';
@@ -15,16 +16,19 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function AttachmentSection({ incidentId }: { incidentId: number }) {
-  const { user } = useAuth();
+export function AttachmentSection({ incidentId, canUpload, canDownload }: {
+  incidentId: number; canUpload: boolean; canDownload: boolean;
+}) {
+  const { accessKey } = useAuth();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [page, setPage] = useState(0);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['incidents', incidentId, 'attachments', page],
-    queryFn: () => incidentsApi.getAttachments(incidentId, { page, size: 10 }),
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['incidents', incidentId, 'attachments', accessKey, page],
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: ({ signal }) => incidentsApi.getAttachments(incidentId, { page, size: 10 }, signal),
   });
 
   const uploadMutation = useMutation({
@@ -40,19 +44,25 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (attachmentId: number) =>
-      incidentsApi.deleteAttachment(incidentId, attachmentId),
-    onSuccess: () => {
-      toast.success('Attachment deleted');
-      setDeleteId(null);
-      void queryClient.invalidateQueries({ queryKey: ['incidents', incidentId, 'attachments'] });
-      void queryClient.invalidateQueries({ queryKey: ['incidents', incidentId] });
-    },
-    onError: () => {
-      toast.error('Failed to delete attachment');
-    },
-  });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), [canDownload]);
+
+  async function download(id: number, name: string) {
+    if (!canDownload || pending.current) return;
+    const abort = new AbortController();
+    pending.current = abort;
+    try {
+      const blob = await incidentsApi.download(incidentId, id, abort.signal);
+      if (!abort.signal.aborted) saveDownload(blob, name);
+    } catch {
+      if (!abort.signal.aborted) {
+        toast.error('File unavailable. Refreshing attachments.');
+        void refetch();
+      }
+    } finally {
+      pending.current = null;
+    }
+  }
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -60,9 +70,11 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
     uploadMutation.mutate(file);
   };
 
+  if (isError) return <ErrorState message="Could not load this section." onRetry={() => void refetch()} />;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-lg border border-dashed p-4">
+      {canUpload && <div className="flex items-center justify-between rounded-lg border border-dashed p-4">
         <div className="text-sm">
           <p className="font-medium">Upload attachment</p>
           <p className="text-xs text-muted-foreground">Logs, screenshots, or reports (max 10MB)</p>
@@ -85,7 +97,7 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
             {uploadMutation.isPending ? 'Uploading...' : 'Choose File'}
           </Button>
         </div>
-      </div>
+      </div>}
 
       {isLoading ? (
         <div className="space-y-2">
@@ -97,8 +109,6 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
       ) : (
         <div className="space-y-2">
           {data.content.map((a) => {
-            const canDelete = user && (user.id === a.uploadedBy.id || user.role === 'ADMIN');
-            const downloadHref = `${import.meta.env.VITE_API_BASE_URL ?? ''}${a.downloadUrl}`;
             return (
               <div
                 key={a.id}
@@ -115,19 +125,10 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="icon" asChild>
-                    <a href={downloadHref} download={a.fileName} aria-label="Download">
+                  {canDownload && (
+                    <Button variant="ghost" size="icon" aria-label={`Download ${a.fileName}`}
+                      onClick={() => void download(a.id, a.fileName)}>
                       <Download className="h-4 w-4" />
-                    </a>
-                  </Button>
-                  {canDelete && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-muted-foreground hover:text-destructive"
-                      onClick={() => setDeleteId(a.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
                     </Button>
                   )}
                 </div>
@@ -143,17 +144,6 @@ export function AttachmentSection({ incidentId }: { incidentId: number }) {
           />
         </div>
       )}
-
-      <ConfirmDialog
-        open={deleteId !== null}
-        onOpenChange={(open) => !open && setDeleteId(null)}
-        title="Delete attachment?"
-        description="The file will be permanently removed from object storage."
-        loading={deleteMutation.isPending}
-        onConfirm={() => {
-          if (deleteId !== null) deleteMutation.mutate(deleteId);
-        }}
-      />
     </div>
   );
 }

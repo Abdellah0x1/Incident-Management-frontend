@@ -21,5 +21,7 @@ export function canEditMember(user: CurrentUser | null, teamId: number, userId: 
 }
 
 export function canViewAudit(user: CurrentUser | null) {
-  return isPlatformAdmin(user) || user?.role === 'ADMIN' || user?.role === 'INCIDENT_MANAGER';
+  return isPlatformAdmin(user) || (hasMemberships(user) && !!user?.memberships?.some(
+    (m) => m.teamRole === 'RESPONDER' || m.teamRole === 'TEAM_LEAD',
+  ));
 }

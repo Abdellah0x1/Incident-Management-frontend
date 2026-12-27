@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useIncidentChange } from '../api/useIncident';
 import {
   Dialog,
   DialogContent,
@@ -21,7 +21,6 @@ import {
 } from '@/components/ui/select';
 import { incidentsApi } from '../api/incidentsApi';
 import type { IncidentResponse, IncidentSeverity } from '../types/incident.types';
-import { servicesApi } from '@/features/services/api/servicesApi';
 
 interface EditIncidentDialogProps {
   incident: IncidentResponse;
@@ -29,62 +28,36 @@ interface EditIncidentDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const NONE = '__none__';
-
 export function EditIncidentDialog({
   incident,
   open,
   onOpenChange,
 }: EditIncidentDialogProps) {
-  const queryClient = useQueryClient();
+  const change = useIncidentChange(incident.id, () => onOpenChange(false));
   const [title, setTitle] = useState(incident.title);
-  const [description, setDescription] = useState(incident.description);
+  const [description, setDescription] = useState(incident.description ?? '');
   const [severity, setSeverity] = useState<IncidentSeverity>(incident.severity);
-  const [serviceId, setServiceId] = useState<string>(
-    incident.serviceId ? String(incident.serviceId) : NONE
-  );
 
-  useEffect(() => {
-    setTitle(incident.title);
-    setDescription(incident.description);
-    setSeverity(incident.severity);
-    setServiceId(incident.serviceId ? String(incident.serviceId) : NONE);
-  }, [incident, open]);
-
-  const { data: servicesPage } = useQuery({
-    queryKey: ['services', 'all'],
-    queryFn: () => servicesApi.getAll({ page: 0, size: 100 }),
-    enabled: open,
-  });
-
+  const canChangeSeverity = incident.allowedActions?.includes('CHANGE_SEVERITY');
+  const patch = {
+    ...(title.trim() !== incident.title && { title: title.trim() }),
+    ...(description !== (incident.description ?? '') && { description: description.trim() }),
+    ...(canChangeSeverity && severity !== incident.severity && { severity }),
+  };
   const mutation = useMutation({
     mutationFn: (payload: Parameters<typeof incidentsApi.update>[1]) =>
       incidentsApi.update(incident.id, payload),
-    onSuccess: () => {
-      toast.success('Incident updated');
-      void queryClient.invalidateQueries({ queryKey: ['incidents', incident.id] });
-      void queryClient.invalidateQueries({ queryKey: ['incidents'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      onOpenChange(false);
-    },
-    onError: () => {
-      toast.error('Failed to update incident');
-    },
+    ...change,
   });
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    mutation.mutate({
-      title: title.trim(),
-      description: description.trim(),
-      severity,
-      serviceId: serviceId !== NONE ? Number(serviceId) : null,
-    });
+    if (title.trim() && Object.keys(patch).length && !mutation.isPending) mutation.mutate(patch);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Incident #{incident.id}</DialogTitle>
         </DialogHeader>
@@ -94,6 +67,7 @@ export function EditIncidentDialog({
             <Label htmlFor="edit-title">Title</Label>
             <Input
               id="edit-title"
+              maxLength={200}
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -111,7 +85,7 @@ export function EditIncidentDialog({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            {canChangeSeverity && <div className="space-y-1.5">
               <Label>Severity</Label>
               <Select
                 value={severity}
@@ -127,23 +101,11 @@ export function EditIncidentDialog({
                   <SelectItem value="CRITICAL">CRITICAL</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
 
             <div className="space-y-1.5">
               <Label>Service</Label>
-              <Select value={serviceId} onValueChange={setServiceId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
-                  {servicesPage?.content.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <p className="text-sm">{incident.serviceTitle ?? "Unmapped"}</p>
             </div>
           </div>
 
@@ -151,7 +113,7 @@ export function EditIncidentDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={mutation.isPending || !title.trim() || !Object.keys(patch).length}>
               {mutation.isPending ? 'Saving...' : 'Save changes'}
             </Button>
           </DialogFooter>

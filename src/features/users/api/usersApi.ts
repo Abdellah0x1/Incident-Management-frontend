@@ -14,8 +14,8 @@ export const usersApi = {
   updateMe: (payload: UpdateProfileRequest) =>
     http.put<UserResponse>('/api/users/me', payload).then((r) => r.data),
 
-  getAll: (params?: PageParams & { q?: string }) =>
-    http.get<PageResponse<UserResponse>>('/api/users', { params }).then((r) => r.data),
+  getAll: (params?: PageParams & { q?: string }, signal?: AbortSignal) =>
+    http.get<PageResponse<UserResponse>>('/api/users', { params, signal }).then((r) => r.data),
 
   getById: (id: number) =>
     http.get<UserResponse>(`/api/users/${id}`).then((r) => r.data),

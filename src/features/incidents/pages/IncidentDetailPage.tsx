@@ -1,89 +1,54 @@
+import { useMutation } from '@tanstack/react-query';
+import { incidentsApi } from '../api/incidentsApi';
+import { ChoicePicker } from '../components/ChoicePicker';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { SeverityBadge } from '@/shared/components/SeverityBadge';
-import { RoleGuard } from '@/shared/components/RoleGuard';
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { ErrorState } from '@/shared/components/ErrorState';
-import { useAuth } from '@/features/auth/context/AuthContext';
 import { slaApi } from '@/features/sla/api/slaApi';
-import { usersApi } from '@/features/users/api/usersApi';
-import { incidentsApi } from '../api/incidentsApi';
 import { EditIncidentDialog } from '../components/EditIncidentDialog';
 import { StatusTransitionCard } from '../components/StatusTransitionCard';
 import { SlaStatusCard } from '../components/SlaStatusCard';
 import { CommentSection } from '../components/CommentSection';
 import { AttachmentSection } from '../components/AttachmentSection';
 import { IncidentActivityTab } from '../components/IncidentActivityTab';
-
-const UNASSIGNED = '__unassigned__';
+import { useIncident, useIncidentChange } from '../api/useIncident';
+import { Timeline } from '../components/Timeline';
+import type { IncidentAction } from '../types/incident.types';
 
 export function IncidentDetailPage() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { user } = useAuth();
-  const incidentId = Number(id);
+  const incidentId = Number(useParams().id);
+  if (!Number.isSafeInteger(incidentId) || incidentId <= 0) {
+    return <p role="alert">Invalid incident number.</p>;
+  }
+  return <Workspace key={incidentId} incidentId={incidentId} />;
+}
 
+const tabActions: Record<string, IncidentAction> = {
+  comments: 'READ_COMMENTS', attachments: 'READ_ATTACHMENTS', audit: 'READ_AUDIT',
+};
+
+function Workspace({ incidentId }: { incidentId: number }) {
   const [editOpen, setEditOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
-  const incidentQuery = useQuery({
-    queryKey: ['incidents', incidentId],
-    queryFn: () => incidentsApi.getById(incidentId),
-    enabled: Number.isFinite(incidentId),
+  const [tab, setTab] = useState('timeline');
+  const incidentQuery = useIncident(incidentId);
+  const change = useIncidentChange(incidentId);
+  const assignment = useMutation({
+    mutationFn: (userId: number | null) => incidentsApi.assign(incidentId, userId),
+    ...change,
   });
-
   const slaQuery = useQuery({
     queryKey: ['incidents', incidentId, 'sla'],
     queryFn: () => slaApi.getIncidentSla(incidentId),
     enabled: Number.isFinite(incidentId),
     retry: false,
-  });
-
-  const usersQuery = useQuery({
-    queryKey: ['users', 'all'],
-    queryFn: () => usersApi.getAll({ page: 0, size: 100 }),
-  });
-
-  const assignMutation = useMutation({
-    mutationFn: (assignedToId: number | null) =>
-      incidentsApi.assign(incidentId, assignedToId),
-    onSuccess: () => {
-      toast.success('Assignee updated');
-      void queryClient.invalidateQueries({ queryKey: ['incidents', incidentId] });
-      void queryClient.invalidateQueries({ queryKey: ['incidents'] });
-    },
-    onError: () => {
-      toast.error('Failed to assign incident');
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () => incidentsApi.delete(incidentId),
-    onSuccess: () => {
-      toast.success('Incident deleted');
-      void queryClient.invalidateQueries({ queryKey: ['incidents'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      navigate('/incidents');
-    },
-    onError: () => {
-      toast.error('Failed to delete incident');
-    },
   });
 
   if (incidentQuery.isLoading) {
@@ -105,7 +70,15 @@ export function IncidentDetailPage() {
   }
 
   const incident = incidentQuery.data;
-  const canManage = user && (user.role === 'INCIDENT_MANAGER' || user.role === 'ADMIN');
+  const can = (action: IncidentAction) => incident.allowedActions?.includes(action) === true;
+  const counts = incident.investigation;
+  const currentTab = can(tabActions[tab]) ? tab : 'timeline';
+  const openTab = async (value: string) => {
+    if (value === 'timeline') return setTab(value);
+    const fresh = await incidentQuery.refetch();
+    if (fresh.isSuccess && fresh.data.allowedActions?.includes(tabActions[value])) setTab(value);
+    else setTab('timeline');
+  };
 
   return (
     <div className="space-y-6">
@@ -118,23 +91,16 @@ export function IncidentDetailPage() {
         </Button>
 
         <div className="flex items-center gap-2">
-          <RoleGuard allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}>
+          {can('EDIT') && (
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-4 w-4" />
-              Edit
+              <Pencil className="h-4 w-4" /> Edit
             </Button>
-          </RoleGuard>
-          <RoleGuard allowedRoles={['ADMIN']}>
-            <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
-              <Trash2 className="h-4 w-4" />
-              Delete
-            </Button>
-          </RoleGuard>
+          )}
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 break-words lg:col-span-2">
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -154,35 +120,40 @@ export function IncidentDetailPage() {
             </CardContent>
           </Card>
 
-          <Tabs defaultValue="comments">
-            <TabsList>
-              <TabsTrigger value="comments">Comments ({incident.commentCount})</TabsTrigger>
-              <TabsTrigger value="attachments">
-                Attachments ({incident.attachmentCount})
-              </TabsTrigger>
-              {canManage && <TabsTrigger value="activity">Activity</TabsTrigger>}
+          <Tabs value={currentTab} onValueChange={(value) => void openTab(value)}>
+            <TabsList aria-label="Incident information" className="h-auto flex-wrap justify-start">
+              <TabsTrigger value="timeline">Timeline</TabsTrigger>
+              {can('READ_COMMENTS') && (
+                <TabsTrigger value="comments">
+                  Comments{counts?.commentCount != null && ` (${counts.commentCount})`}
+                </TabsTrigger>
+              )}
+              {can('READ_ATTACHMENTS') && (
+                <TabsTrigger value="attachments">
+                  Attachments{counts?.attachmentCount != null && ` (${counts.attachmentCount})`}
+                </TabsTrigger>
+              )}
+              {can('READ_AUDIT') && <TabsTrigger value="audit">Audit</TabsTrigger>}
             </TabsList>
-            <TabsContent value="comments">
-              <CommentSection incidentId={incident.id} />
+            <TabsContent value="timeline">
+              {can('READ_PUBLIC_TIMELINE') ? <Timeline incidentId={incident.id} /> :
+                <p className="text-sm text-muted-foreground">Timeline unavailable.</p>}
             </TabsContent>
-            <TabsContent value="attachments">
-              <AttachmentSection incidentId={incident.id} />
-            </TabsContent>
-            {canManage && (
-              <TabsContent value="activity">
-                <IncidentActivityTab incidentId={incident.id} />
-              </TabsContent>
-            )}
+            {currentTab === 'comments' && <TabsContent value="comments">
+              <CommentSection incidentId={incident.id} canComment={can('COMMENT')} />
+            </TabsContent>}
+            {currentTab === 'attachments' && <TabsContent value="attachments">
+              <AttachmentSection incidentId={incident.id} canUpload={can('UPLOAD_ATTACHMENT')}
+                canDownload={can('DOWNLOAD_ATTACHMENT')} />
+            </TabsContent>}
+            {currentTab === 'audit' && <TabsContent value="audit">
+              <IncidentActivityTab incidentId={incident.id} />
+            </TabsContent>}
           </Tabs>
         </div>
 
         <div className="space-y-4">
-          <RoleGuard allowedRoles={['INCIDENT_MANAGER', 'ADMIN']}>
-            <StatusTransitionCard
-              incidentId={incident.id}
-              currentStatus={incident.status}
-            />
-          </RoleGuard>
+          <StatusTransitionCard incident={incident} />
 
           <SlaStatusCard sla={slaQuery.data ?? incident.sla} />
 
@@ -193,29 +164,11 @@ export function IncidentDetailPage() {
             <CardContent className="space-y-3 text-sm">
               <div className="space-y-1">
                 <span className="text-xs font-medium text-muted-foreground">Assignee</span>
-                {canManage ? (
-                  <Select
-                    value={incident.assignedTo ? String(incident.assignedTo.id) : UNASSIGNED}
-                    onValueChange={(v) =>
-                      assignMutation.mutate(v === UNASSIGNED ? null : Number(v))
-                    }
-                    disabled={assignMutation.isPending}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                      {usersQuery.data?.content.map((u) => (
-                        <SelectItem key={u.id} value={String(u.id)}>
-                          {u.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <p>{incident.assignedTo?.username ?? 'Unassigned'}</p>
-                )}
+                {can('ASSIGN') ? (
+                  <ChoicePicker label="Assign incident" value={incident.assignedTo} empty="Unassigned"
+                    source={{ kind: 'incident', id: incidentId }} disabled={assignment.isPending}
+                    onChange={(user) => assignment.mutate(user?.id ?? null)} />
+                ) : <p>{incident.assignedTo?.username ?? 'Unassigned'}</p>}
               </div>
 
               <div className="flex justify-between border-t pt-2">
@@ -245,16 +198,9 @@ export function IncidentDetailPage() {
         </div>
       </div>
 
-      <EditIncidentDialog incident={incident} open={editOpen} onOpenChange={setEditOpen} />
-
-      <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={`Delete incident #${incident.id}?`}
-        description="This permanently deletes the incident, its comments, attachments, and SLA record."
-        loading={deleteMutation.isPending}
-        onConfirm={() => deleteMutation.mutate()}
-      />
+      {can('EDIT') && editOpen && (
+        <EditIncidentDialog incident={incident} open onOpenChange={setEditOpen} />
+      )}
     </div>
   );
 }

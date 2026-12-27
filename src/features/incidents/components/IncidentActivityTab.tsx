@@ -1,3 +1,5 @@
+import { useAuth } from '@/features/auth/context/AuthContext';
+import { ErrorState } from '@/shared/components/ErrorState';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { auditApi } from '@/features/audit/api/auditApi';
@@ -5,13 +7,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/shared/components/Pagination';
 
 export function IncidentActivityTab({ incidentId }: { incidentId: number }) {
+  const { accessKey } = useAuth();
   const [page, setPage] = useState(0);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['audit', 'incident', incidentId, page],
-    queryFn: () => auditApi.getByIncident(incidentId, { page, size: 15 }),
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['audit', 'incident', incidentId, accessKey, page],
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: ({ signal }) => auditApi.getByIncident(incidentId, { page, size: 15 }, signal),
   });
 
+  if (isError) return <ErrorState message="Could not load audit history." onRetry={() => void refetch()} />;
   if (isLoading) {
     return (
       <div className="space-y-2">

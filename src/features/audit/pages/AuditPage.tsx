@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,24 +19,30 @@ import { Pagination } from '@/shared/components/Pagination';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { useIncident } from '@/features/incidents/api/useIncident';
 import { auditApi } from '../api/auditApi';
 
 export function AuditPage() {
-  const { user } = useAuth();
-  const canReadIncidents = user?.role === 'ADMIN' || user?.role === 'INCIDENT_MANAGER';
+  const { accessKey } = useAuth();
   const [page, setPage] = useState(0);
-  const [incidentFilter, setIncidentFilter] = useState('');
+  const [params, setParams] = useSearchParams();
+  const incidentFilter = params.get('incidentId') ?? '';
+  const setIncidentFilter = (value: string) => setParams(value ? { incidentId: value } : {}, { replace: true });
 
   const parsedIncidentId = Number(incidentFilter);
-  const hasValidIncidentFilter =
-    canReadIncidents && incidentFilter.trim() !== '' && Number.isInteger(parsedIncidentId) && parsedIncidentId > 0;
-
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['audit', user?.id, user?.platformRole, user?.role, page, hasValidIncidentFilter ? parsedIncidentId : null],
-    queryFn: () =>
-      hasValidIncidentFilter
-        ? auditApi.getByIncident(parsedIncidentId, { page, size: 20 })
-        : auditApi.getAll({ page, size: 20 }),
+  const filtered = incidentFilter.trim() !== '';
+  const valid = /^\d+$/.test(incidentFilter) && Number.isSafeInteger(parsedIncidentId) && parsedIncidentId > 0;
+  const detail = useIncident(parsedIncidentId, valid);
+  const allowed = !filtered || (valid && detail.isSuccess && detail.data.allowedActions?.includes('READ_AUDIT') === true);
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ['audit', accessKey, page, filtered ? parsedIncidentId : null],
+    queryFn: ({ signal }) => filtered
+      ? auditApi.getByIncident(parsedIncidentId, { page, size: 20 }, signal)
+      : auditApi.getAll({ page, size: 20 }, signal),
+    enabled: allowed,
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
   });
 
   return (
@@ -49,10 +55,10 @@ export function AuditPage() {
           </p>
         </div>
 
-        {canReadIncidents && (
           <div className="flex items-center gap-2">
             <Input
-              type="number"
+              inputMode="numeric"
+              aria-label="Filter by Incident ID"
               min={1}
               placeholder="Filter by Incident ID..."
               value={incidentFilter}
@@ -76,10 +82,12 @@ export function AuditPage() {
               </Button>
             )}
           </div>
-        )}
       </div>
 
-      {isLoading ? (
+      {filtered && !valid ? <p role="alert">Enter a positive incident number.</p> :
+        detail.isError ? <ErrorState message="Could not check incident access." onRetry={() => void detail.refetch()} /> :
+        !allowed && !detail.isFetching ? <p role="status">Audit unavailable for this incident.</p> :
+        !allowed || isFetching ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />

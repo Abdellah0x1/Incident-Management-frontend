@@ -28,7 +28,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 export function AppRouter() {
-  const { user } = useAuth();
+  const { user, accessKey } = useAuth();
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -37,19 +37,19 @@ export function AppRouter() {
       <Route
         element={
           <ProtectedRoute>
-            <AppLayout />
+            <AppLayout key={user?.id} />
           </ProtectedRoute>
         }
       >
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/incidents" element={<IncidentsPage />} />
-        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="/incidents" element={<IncidentsPage key={accessKey} />} />
+        <Route path="/incidents/:id" element={<IncidentDetailPage key={accessKey} />} />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/sla-rules" element={<SlaRulesPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/audit" element={canViewAudit(user) ? <AuditPage /> : <Navigate to="/incidents" replace />} />
+        <Route path="/notifications" element={<NotificationsPage key={accessKey} />} />
+        <Route path="/audit" element={canViewAudit(user) ? <AuditPage key={accessKey} /> : <Navigate to="/incidents" replace />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
